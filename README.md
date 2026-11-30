@@ -1,9 +1,11 @@
 # ErraticGopher
 
+**语言 / Language / 언어:** [简体中文](./README.md) · [English](./README-en.md) · [한국어](./README-ko.md)
+
 **红队全链路自动化平台** — 面向授权渗透测试与攻防演练的集成化桌面 / Web 工具。
 
-当前公开版本：**NRX-1.2.1**  
-Build：**Gh0xE9（纵观熵辰实验室）**
+Build：**Gh0xE9（纵观熵辰实验室）**  
+当前版本请以应用内「关于」页和 [GitHub Releases](https://github.com/Gh0xE9/ErraticGopher/releases/latest) 为准，不要以文档或截图水印里的数字为准。
 
 > **仅限在已取得书面授权的目标上使用。** 未经授权的探测、利用或破坏行为可能违法，相关责任由使用者自行承担。本仓库与使用手册只说明安装、界面与作业流程，不提供任何利用步骤、攻击载荷或未授权测试方法。
 
@@ -13,7 +15,7 @@ Build：**Gh0xE9（纵观熵辰实验室）**
 
 ErraticGopher 把资产发现、站点测绘、智能体作业与漏洞归档放在同一个应用里。数据按**项目**隔离，各模块结果可以互相跳转。界面支持简体中文 / English / 한국어。
 
-本说明依据我们在本地实际运行的 **NRX-1.2.1** `_nolic` 发行包撰写，并配上同一环境下的全屏界面截图。
+本说明依据我们在本地实际运行的公开 `_nolic` 发行包撰写，并配上同一环境下的全屏界面截图。截图拍摄于简体中文界面；图中若出现版本水印，仅反映拍摄当时的构建。
 
 核心能力（界面层）：
 
@@ -26,18 +28,18 @@ ErraticGopher 把资产发现、站点测绘、智能体作业与漏洞归档放
 
 ## 安装与启动
 
-从 [GitHub Releases · NRX-1.2.1](https://github.com/Gh0xE9/ErraticGopher/releases/tag/NRX-1.2.1) 下载对应平台的 zip（文件名形如 `ErraticGopher-NRX-1.2.1-<platform>_nolic.zip`）：
+从 [GitHub Releases](https://github.com/Gh0xE9/ErraticGopher/releases/latest) 下载**最新**发行包中与你的系统匹配的 zip。文件名通常形如 `ErraticGopher-<tag>-<platform>_nolic.zip`，其中 `<tag>` 以 Releases 页面为准：
 
-| 平台 | 资源 |
+| 平台 | 资源命名示例 |
 |------|------|
-| Linux x86_64 | `ErraticGopher-NRX-1.2.1-linux-amd64_nolic.zip` |
-| macOS Apple Silicon | `ErraticGopher-NRX-1.2.1-macos-arm64_nolic.zip` |
-| Windows x86_64 | `ErraticGopher-NRX-1.2.1-windows-amd64_nolic.zip` |
+| Linux x86_64 | `ErraticGopher-<tag>-linux-amd64_nolic.zip` |
+| macOS Apple Silicon | `ErraticGopher-<tag>-macos-arm64_nolic.zip` |
+| Windows x86_64 | `ErraticGopher-<tag>-windows-amd64_nolic.zip` |
 
-解压后即可运行，**本公开 `_nolic` 包不需要授权文件，也没有登录页**。Linux 示例：
+解压后即可运行，**当前公开的 `_nolic` 包不需要授权文件，也没有登录页**。Linux 示例（把文件名换成你下载到的那一个）：
 
 ```bash
-unzip ErraticGopher-NRX-1.2.1-linux-amd64_nolic.zip
+unzip ErraticGopher-<tag>-linux-amd64_nolic.zip
 cd <解压目录>
 chmod +x ErraticGopher
 
@@ -59,13 +61,13 @@ EG_WEB_ADDR=127.0.0.1:8963 ./ErraticGopher
 
 程序会在**启动目录**写入数据，主要包括 `global.db`（全局配置与项目列表）、项目数据以及解出的前端静态资源。请在固定目录启动，避免找不到历史项目。
 
-启动后左下角会显示「服务端模式」，右下角版本号为 `vNRX-1.2.1`。
+启动后左下角会显示「服务端模式」，右下角会显示当前版本号。具体版本以关于页和 Releases 为准。
 
 ---
 
 ## 使用路径（从零开始）
 
-下面按我们实际走过的界面说明。截图均为 1920×1200 全屏，界面语言为简体中文。示例项目名为 `local-demo`（项目 ID `ab0f72dde6c3`）。**没有对任何目标发起扫描、爬取、利用或反编译，也没有填写任何密钥。**
+下面按我们实际走过的界面说明。截图均为 1920×1200 全屏，界面语言为简体中文。示例项目名为 `local-demo`（项目 ID `ab0f72dde6c3`）。**没有对任何目标发起扫描、爬取、利用或反编译，也没有填写任何密钥。** 图中水印如含版本号，只说明拍摄当时的构建，不代表文档只适用于该版本。
 
 ### 1. 首页：项目列表
 
@@ -89,7 +91,7 @@ EG_WEB_ADDR=127.0.0.1:8963 ./ErraticGopher
 
 ![项目仪表盘](./docs/screenshots/30-project-dashboard.png)
 
-「工具矩阵」页提供 10 个模块的快捷入口，以及扫描任务列表（未下发任务时为空）。
+「工具矩阵」页提供多个模块的快捷入口，以及扫描任务列表（未下发任务时为空）。
 
 ![工具矩阵](./docs/screenshots/31-project-tool-matrix.png)
 
@@ -140,7 +142,7 @@ EG_WEB_ADDR=127.0.0.1:8963 ./ErraticGopher
 
 ### 8. 指纹库、漏洞库与关于
 
-全局「指纹管理」可浏览内置 Web / CMS 指纹（当前界面显示 13,789 条），并维护自定义指纹、做匹配测试。
+全局「指纹管理」可浏览内置 Web / CMS 指纹（截图中的计数仅反映拍摄当时的内置库规模），并维护自定义指纹、做匹配测试。
 
 ![指纹管理](./docs/screenshots/03-fingerprint-custom.png)
 
@@ -148,7 +150,7 @@ EG_WEB_ADDR=127.0.0.1:8963 ./ErraticGopher
 
 ![漏洞库](./docs/screenshots/06-vulnmanager.png)
 
-「关于」页展示产品名、版本 `NRX-1.2.1`、Build `Gh0xE9（纵观熵辰实验室）`，以及安全免责声明。
+「关于」页展示产品名、当前版本、Build `Gh0xE9（纵观熵辰实验室）`，以及安全免责声明。请以该页和 GitHub Releases 上的版本为准。
 
 ![关于](./docs/screenshots/28-about.png)
 
@@ -182,4 +184,4 @@ ErraticGopher 是面向**授权**安全测试与红队演练的集成化工具�
 
 本软件按「现状」提供。开发者不对因误用、滥用或未授权使用而导致的任何直接或间接损失、数据泄露、业务中断或法律纠纷承担责任。下载、安装或使用本工具，即表示你已阅读、理解并同意上述条款。
 
-<p align="center"><sub>Copyright © Gh0xE9 · ErraticGopher NRX-1.2.1 · 仅限在取得书面授权的目标上使用</sub></p>
+<p align="center"><sub>Copyright © Gh0xE9 · ErraticGopher · 仅限在取得书面授权的目标上使用</sub></p>
