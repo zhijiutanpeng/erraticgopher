@@ -1,50 +1,7 @@
 name: Release
 
-# 发布闸门：**只要在 GitHub 上发布一个 Release**，这个工作流就自动跑。
-#
-# 同一个文件在两处都用（内容完全一致，靠文件系统判断走哪条分支）：
-#
-#   · 源码仓库（有 wails.json / version.go）→ 走「三处版本号 == tag」校验；
-#   · 发行仓库（只有 README 与 assets）      → 走「发布资产齐全」校验。
-#
-# 为什么必须这么写：客户端读的是 GitHub 的 `/releases/latest`，而源码是私有的、
-# 发行仓库才是公开的那一个（只有 README + 截图 + Release 资产）。如果校验逻辑
-# 只认源码文件，它落到发行仓库上会直接红 —— 而"永远红的闸门等于没有闸门"。
-#
-# ── 源码仓库那条分支 ──────────────────────────────────────────────────────
-#
-# 三处版本号必须相等，且必须等于 Release 的 tag：
-#
-#   wails.json info.productVersion
-#   frontend/constants/app.ts APP_VERSION
-#   version.go appVersion          ← 客户端更新检查用的就是它
-#
-# 拖到发布之后才发现的话代价很大：appVersion 落后一版时的症状是"关于页显示
-# 1.2.1、程序却一直提示可以升级到 1.2.1" —— 用户会以为更新功能坏了，而根源
-# 只是打包前少改了一处。这个错误在本地永远发现不了，因为构建脚本会用
-# `-X main.appVersion=<wails.json 的值>` 把 version.go 的默认值盖掉。
-#
-# ── 发行仓库那条分支 ──────────────────────────────────────────────────────
-#
-# 校验发行资产与 tag 对得上：三件 `ErraticGopher-<tag>-<平台>_nolic.zip`
-# 加一份 SHA256SUMS.txt。少一件时的后果是"某平台用户下了个 404"，
-# 而这种缺口在管理后台里看不出来（Release 页面照样是绿的）。
-#
-# 两条分支都通过后，把一份 release-manifest.json 传成该 Release 的资产
-# （含归一化后的版本号），给"不想打 GitHub API 又想要版本号"的场合用。
-# 预发布（prerelease）不传：客户端按 `/releases/latest` 取，那个端点本身就
-# 排除预发布与草稿，给预发布也发一份清单只会让人以为有两条通路。
-#
-# ⚠ 本工作流**不打包**客户端二进制。打包要 wails + garble + Go 1.26 + 资源包
-#   加密（`.egres` 需要 .text 指纹做 HKDF salt），整条链带密钥、带平台工具链，
-#   放进公开 CI 等于把发布流程拆成两半、还多一处能改发布品的入口。
-#   产物仍由本机 scripts/build.sh 出，Release 由人手动上传。
-#
-# ⚠ 写这个文件时的两个硬约束（都踩过）：
-#   1. `run: |` 是 YAML block scalar —— 里面**任何**顶到第 1 列的行都会提前
-#      结束这个标量，报 "could not find expected ':'"。所以不许出现多行
-#      单引号 python 脚本，也不许出现顶格的 heredoc 体。
-#   2. 因此下面所有 python 调用都是**单行** `-c`，JSON 用 jq 拼。
+# 发布 Release 时校验：源码仓比三处版本号 == tag，发行仓比资产齐全，最后上传 manifest。
+# 注意：run: | 里不许有顶到第 1 列的行（会把 block scalar 提前截断），所以 python 全写单行。
 
 on:
   release:
@@ -52,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '要校验的 tag（手动触发时用，留空取最近一次 Release）'
+        description: '要校验的 tag（留空取最近一次 Release）'
         required: false
 
 permissions:
@@ -69,12 +26,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # 检出 tag 指向的那次提交，而不是默认分支的最新提交：
-          # 两者不一致时（先发 Release、后推代码），下面读到的版本号就不是
-          # 这次发布的内容 —— 那种情况要直接报错，不能拿分支的头去比 tag。
           ref: ${{ github.event.release.tag_name || inputs.tag || github.ref }}
 
-      - name: 校验版本号（源码仓库）与发布资产（发行仓库）
+      - name: 校验
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
@@ -82,37 +36,29 @@ jobs:
         run: |
           set -euo pipefail
 
-          # 归一化：与 internal/egupdate 的 NormalizeVersion 同一套规则
-          # （去 nrx-/release-/v 前缀、去前导 -_ 与空格、必须以数字打头）。
-          # 两侧规则不一致的后果：客户端认为"标签不是版本号"，于是永远返回
-          # unavailable —— 明明发了 Release，用户那边却查不到。
           norm() {
             python3 -c 'import re,sys; s=re.sub(r"(?i)^(nrx-|nrx|release-|v)+", "", sys.argv[1].strip()); s=s.strip().lstrip("-_ "); print(s if s and s[0].isdigit() else "")' "$1"
           }
 
-          read_kv() {  # read_kv <file> <python-regex>；必须 re.M，否则带 ^ 的锚点只在文件头生效
+          read_kv() {
             python3 -c 'import re,sys; m=re.search(sys.argv[2], open(sys.argv[1],encoding="utf-8").read(), re.M); print(m.group(1) if m else "")' "$1" "$2"
           }
 
-          # workflow_dispatch 时 TAG 可能为空：取最近一次 Release 的 tag。
           if [ -z "${TAG:-}" ]; then
             TAG=$(gh api "repos/$REPO/releases/latest" --jq .tag_name)
           fi
           TAG_NORM=$(norm "$TAG")
           echo "tag=$TAG -> $TAG_NORM"
           if [ -z "$TAG_NORM" ]; then
-            echo "::error::tag \"$TAG\" 不是一个可识别的版本号（客户端会判定为 unavailable）"
+            echo "::error::tag \"$TAG\" 不是可识别的版本号（客户端会判定为 unavailable）"
             exit 1
           fi
 
           if [ -f wails.json ] && [ -f version.go ]; then
-            echo "== 源码仓库：校验三处版本号 =="
             WAILS=$(read_kv wails.json '"productVersion"\s*:\s*"([^"]+)"')
             APPTS=$(read_kv frontend/constants/app.ts "APP_VERSION\s*=\s*'([^']+)'")
             GOSRC=$(read_kv version.go '^var\s+appVersion\s*=\s*"([^"]*)"')
-            echo "wails.json=$WAILS"
-            echo "app.ts=$APPTS"
-            echo "version.go=$GOSRC"
+            echo "wails.json=$WAILS app.ts=$APPTS version.go=$GOSRC"
             fail=0
             for pair in "wails.json:$WAILS" "app.ts:$APPTS" "version.go:$GOSRC"; do
               name=${pair%%:*}
@@ -121,7 +67,7 @@ jobs:
                 echo "::error::$name 里读不到版本号"
                 fail=1
               elif [ "$(norm "$val")" != "$TAG_NORM" ]; then
-                echo "::error::$name=$(norm "$val") 与 tag=$TAG_NORM 不一致（发布前必须把三处都改成同一版）"
+                echo "::error::$name=$(norm "$val") 与 tag=$TAG_NORM 不一致"
                 fail=1
               fi
             done
@@ -135,8 +81,6 @@ jobs:
               echo "| version.go | \`$GOSRC\` |"
             } >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "== 发行仓库：校验发布资产（没有源码文件，跳过版本号） =="
-            # 资产名里的版本用**原始 tag**（文件名历来是 NRX-1.2.1-...）。
             NAMES=$(gh api "repos/$REPO/releases/tags/$TAG" --jq '.assets[].name')
             echo "$NAMES"
             fail=0
@@ -148,20 +92,20 @@ jobs:
               fi
             done
             if ! printf '%s\n' "$NAMES" | grep -Fxq "SHA256SUMS.txt"; then
-              echo "::error::缺少 SHA256SUMS.txt（用户无法校验下载完整性）"
+              echo "::error::缺少 SHA256SUMS.txt"
               fail=1
             fi
             [ "$fail" -eq 0 ] || exit 1
             {
               echo "| 资产 | 结论 |"
               echo "| --- | --- |"
-              echo "| 三件 \`ErraticGopher-${TAG}-*.zip\` | 齐全 |"
+              echo "| \`ErraticGopher-${TAG}-*.zip\` x3 | 齐全 |"
               echo "| SHA256SUMS.txt | 齐全 |"
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
   manifest:
-    name: 生成并上传 release-manifest.json
+    name: 上传 release-manifest.json
     needs: verify
     if: ${{ github.event_name != 'release' || github.event.release.prerelease == false }}
     runs-on: ubuntu-latest
@@ -185,14 +129,12 @@ jobs:
           fi
           gh api "repos/$REPO/releases/tags/$TAG" > /tmp/release.json
 
-          # 版本号优先取源码（源码仓库有 version.go），否则就用 tag 本身。
           VER=""
           if [ -f version.go ]; then
             VER=$(python3 -c 'import re,sys; m=re.search(r"^var\s+appVersion\s*=\s*\"([^\"]*)\"", open(sys.argv[1],encoding="utf-8").read(), re.M); print(m.group(1) if m else "")' version.go)
           fi
           [ -n "$VER" ] || VER="$TAG"
 
-          # 用 jq 拼 JSON（不要 heredoc：见文件头第 1 条约束）。
           jq --arg version "$VER" \
              --arg normalized "$(norm "$VER")" \
              --arg tag "$TAG" \
@@ -204,5 +146,4 @@ jobs:
                assets:[.assets[]?.name]}' /tmp/release.json > release-manifest.json
           cat release-manifest.json
 
-          # --clobber：重发同一个 tag 时覆盖旧清单，而不是让工作流因为"资产已存在"失败。
           gh release upload "$TAG" release-manifest.json --clobber
